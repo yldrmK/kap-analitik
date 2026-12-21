@@ -1,0 +1,32 @@
+# Ortam değişkenleri ve gizli anahtarlar (ASLA commit edilmez)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.toml
+.streamlit/secrets.toml
+
+# Python önbellek ve sanal ortam
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# İndeks ve yerel iz (trace) çıktıları
+*.pkl
+izler/*.jsonl
+izler/*.log
+!izler/.gitkeep
+
+# IDE ve işletim sistemi dosyaları
+.DS_Store
+.vscode/
+.idea/
