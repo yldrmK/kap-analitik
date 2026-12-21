@@ -1,0 +1,34 @@
+name: KAP Analitik CI ve Değerlendirme (Eval)
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  test-ve-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu Klonla
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 Kurulumu
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Bağımlılıkları Yükle
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Ağsız Birim ve Entegrasyon Testlerini Çalıştır (Pytest)
+        run: pytest -q
+
+      - name: 32 Vakalık Otomatik Eval Setini Koş (Eşik >= %90)
+        run: python eval_calistir.py --esik 0.90
+
+      - name: Kırmızı Takım (Red Team) Güvenlik Testlerini Koş
+        run: python guvenlik/kirmizi_takim.py
