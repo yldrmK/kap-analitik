@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KAP Analitik — BIST Bildirim ve Ciro Etki Analizi</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+
+  <!-- Tek ve Sade Üst Çubuk -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-name">KAP Analitik</span>
+        <span class="brand-tag">BIST Bildirim &amp; Bilanço Etkisi</span>
+      </div>
+
+      <nav class="nav-tabs">
+        <button class="nav-tab active" id="tab-btn-analiz" onclick="sekmeDegistir('analiz')">
+          Bildirim Analizi
+        </button>
+        <button class="nav-tab" id="tab-btn-sorgu" onclick="sekmeDegistir('sorgu')">
+          Arşivde Soru Sor
+        </button>
+        <button class="nav-tab" id="tab-btn-denetim" onclick="sekmeDegistir('denetim')">
+          İşlem Geçmişi
+        </button>
+      </nav>
+
+      <div class="market-info">
+        <div class="rate-pill" title="Güncel USD/TRY Kuru"><span>USD</span><strong id="fx-usd">--</strong></div>
+        <div class="rate-pill" title="Güncel EUR/TRY Kuru"><span>EUR</span><strong id="fx-eur">--</strong></div>
+        <span class="clock-text" id="live-clock">--:--</span>
+        <button class="btn btn-outline btn-sm" id="btn-sync-market" onclick="canliPiyasaSenkronizeEt(false)">
+          Verileri Yenile
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- SEKME 1: BİLDİRİM ANALİZİ -->
+    <section id="view-analiz" class="split-grid">
+
+      <!-- Sol: Sade Bildirim Listesi -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">KAP Bildirimleri</span>
+          <span id="filtered-count-badge" style="font-size: 12px; color: var(--text-muted);">0 kayıt</span>
+        </div>
+
+        <div class="filter-bar">
+          <input
+            type="text"
+            id="disclosure-search-input"
+            class="input"
+            placeholder="Hisse kodu veya konu ara (ASELS, temettü...)"
+            oninput="bildirimleriFiltrele(false)"
+          />
+          <div class="index-pills">
+            <button class="pill-btn active" data-index="BIST TÜM" onclick="endeksSec(this)">Tümü</button>
+            <button class="pill-btn" data-index="BIST 100" onclick="endeksSec(this)">BIST 100</button>
+            <button class="pill-btn" data-index="BIST 30" onclick="endeksSec(this)">BIST 30</button>
+          </div>
+        </div>
+
+        <div class="disclosure-list" id="disclosure-list-container">
+          <!-- JS ile doldurulur -->
+        </div>
+      </div>
+
+      <!-- Sağ: Metin Kutusu ve Sade Sonuç Kartı -->
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Bildirim Metni</span>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="metniTemizle()">Temizle</button>
+              <a id="link-official-kap" href="https://www.kap.org.tr/tr/bildirim-sorgu" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                kap.org.tr ↗
+              </a>
+            </div>
+          </div>
+          <div class="card-body">
+            <textarea
+              id="disclosure-input"
+              class="textarea"
+              rows="4"
+              placeholder="Soldan bir KAP bildirimi seçin veya incelemek istediğiniz açıklamayı buraya yapıştırın..."
+              oninput="manuelGirdiIsaretle()"
+            ></textarea>
+            <div style="margin-top: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+              <span id="active-ref-code" style="font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted);">
+                KAP-2026-ASELS-01
+              </span>
+              <button class="btn btn-primary" id="btn-run-analysis" onclick="analizCalistir()">
+                Analiz Et
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <span class="card-title" id="res-company-header">Analiz Sonucu</span>
+              <span id="res-category-sub" style="font-size: 12px; color: var(--text-muted); margin-left: 8px;"></span>
+            </div>
+            <span id="res-impact-badge" class="badge badge-Notr">Hazır</span>
+          </div>
+
+          <div class="card-body">
+            <div id="analiz-error-box" class="alert-error hidden"></div>
+
+            <div class="metrics-row">
+              <div class="metric-card">
+                <span class="metric-label">Açıklanan Tutar</span>
+                <span class="metric-value" id="res-orig-amount">-</span>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">TL Karşılığı</span>
+                <span class="metric-value" id="res-try-amount">-</span>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">Yıllık Ciroya Oranı</span>
+                <span class="metric-value" id="res-rev-ratio">-</span>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">Önem Derecesi</span>
+                <span class="metric-value" id="res-materiality">-</span>
+              </div>
+            </div>
+
+            <div class="summary-box" id="res-exec-summary">
+              Soldaki listeden bir bildirim seçtiğinizde özet ve finansal oranlar burada görüntülenir.
+            </div>
+
+            <div class="approval-bar">
+              <label class="approval-check">
+                <input type="checkbox" id="chk-analyst-approval" onchange="onayDurumuDegisti()" />
+                <span>Çıkarılan verileri resmi KAP açıklamasıyla kontrol ettim ve onaylıyorum.</span>
+              </label>
+              <div style="display: flex; gap: 8px;">
+                <button class="btn btn-outline btn-sm" id="btn-export-json" disabled onclick="raporIndir('json')">
+                  JSON İndir
+                </button>
+                <button class="btn btn-outline btn-sm" id="btn-export-csv" disabled onclick="raporIndir('csv')">
+                  CSV İndir
+                </button>
+              </div>
+            </div>
+
+            <div class="meta-line">
+              <span id="telemetry-analiz-left">Kayıt: -</span>
+              <span id="telemetry-analiz-right">Süre: - · Tahmini maliyet: -</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEKME 2: ARŞİVDE SORU SOR -->
+    <section id="view-sorgu" class="narrow-container hidden">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">KAP Arşivinde Soru Sor</span>
+          <span style="font-size: 12px; color: var(--text-muted);">Kaynak referanslı arama ve oran hesaplama</span>
+        </div>
+        <div class="card-body">
+          <div class="query-bar">
+            <input
+              type="text"
+              id="rag-query-input"
+              class="input"
+              placeholder="Örn: Aselsan'ın ihracat sözleşmesi kaç dolardır ve yıllık cirosuna oranı nedir?"
+              onkeydown="if(event.key==='Enter') arsivSorgula()"
+            />
+            <button class="btn btn-primary" id="btn-rag-ask" onclick="arsivSorgula()">Sor</button>
+          </div>
+
+          <div class="chips">
+            <button class="chip" onclick="ornekSorguYukle(0)">Aselsan ihracat sözleşmesi ve ciro oranı</button>
+            <button class="chip" onclick="ornekSorguYukle(1)">Tüpraş net temettü tutarı ve verimi</button>
+            <button class="chip" onclick="ornekSorguYukle(2)">Ford Otomotiv batarya yatırımı</button>
+            <button class="chip" onclick="ornekSorguYukle(3)">Garanti Bankası sendikasyon kredisi</button>
+          </div>
+
+          <div id="rag-error-box" class="alert-error hidden" style="margin-top: 14px;"></div>
+
+          <div id="rag-result-area" style="margin-top: 18px;">
+            <div class="summary-box" id="rag-answer-text">
+              Yukarıdaki kutuya merak ettiğiniz finansal soruyu yazın veya örnek sorulardan birine tıklayın.
+            </div>
+
+            <div id="rag-tools-box" class="calc-highlight hidden"></div>
+
+            <div id="rag-sources-wrapper" class="hidden" style="margin-top: 16px;">
+              <div style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">
+                Dayanak KAP Bildirimleri
+              </div>
+              <div id="rag-sources-list"></div>
+            </div>
+
+            <div class="meta-line">
+              <span id="telemetry-rag-left">Referans: -</span>
+              <span id="telemetry-rag-right">Süre: - · Tahmini maliyet: -</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEKME 3: İŞLEM GEÇMİŞİ -->
+    <section id="view-denetim" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Son İşlem ve Onay Kayıtları</span>
+          <button class="btn btn-outline btn-sm" onclick="izleriYukle()">Yenile</button>
+        </div>
+        <div style="overflow-x: auto;">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Kayıt No</th>
+                <th>Zaman</th>
+                <th>İşlem</th>
+                <th>Özet</th>
+                <th>Süre</th>
+                <th>Maliyet</th>
+                <th>Durum</th>
+              </tr>
+            </thead>
+            <tbody id="audit-table-body">
+              <tr><td colspan="7" style="color: var(--text-muted);">Yükleniyor...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

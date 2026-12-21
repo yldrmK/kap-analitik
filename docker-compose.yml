@@ -1,0 +1,15 @@
+services:
+  kap-analitik:
+    build: .
+    container_name: kap-analitik
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - APP_HOST=0.0.0.0
+      - APP_PORT=8000
+    restart: unless-stopped
+    volumes:
+      - ./izler:/app/izler
