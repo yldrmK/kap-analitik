@@ -1,0 +1,201 @@
+{
+  "guncelleme_tarihi": "2026-10-28",
+  "doviz_kurlari": {
+    "USD": 35.0,
+    "EUR": 38.5,
+    "GBP": 45.2,
+    "TRY": 1.0,
+    "TL": 1.0
+  },
+  "sirketler": {
+    "ASELS": {
+      "unvan": "Aselsan Elektronik Sanayi ve Ticaret A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Savunma ve Havacılık",
+      "yillik_ciro_tl": 85135000000.0,
+      "ozkaynak_tl": 112000000000.0,
+      "odenmis_sermaye_tl": 4560000000.0,
+      "hisse_fiyati_tl": 68.50
+    },
+    "THYAO": {
+      "unvan": "Türk Hava Yolları A.O.",
+      "endeks": "BIST 30",
+      "sektor": "Ulaştırma ve Havacılık",
+      "yillik_ciro_tl": 745000000000.0,
+      "ozkaynak_tl": 510000000000.0,
+      "odenmis_sermaye_tl": 1380000000.0,
+      "hisse_fiyati_tl": 312.00
+    },
+    "TUPRS": {
+      "unvan": "Tüpraş Türkiye Petrol Rafinerileri A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Enerji ve Rafineri",
+      "yillik_ciro_tl": 680000000000.0,
+      "ozkaynak_tl": 245000000000.0,
+      "odenmis_sermaye_tl": 1926795598.0,
+      "hisse_fiyati_tl": 164.00
+    },
+    "FROTO": {
+      "unvan": "Ford Otomotiv Sanayi A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Otomotiv",
+      "yillik_ciro_tl": 520000000000.0,
+      "ozkaynak_tl": 108000000000.0,
+      "odenmis_sermaye_tl": 350910000.0,
+      "hisse_fiyati_tl": 1045.00
+    },
+    "BIMAS": {
+      "unvan": "BİM Birleşik Mağazalar A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Perakende Ticaret",
+      "yillik_ciro_tl": 490000000000.0,
+      "ozkaynak_tl": 94000000000.0,
+      "odenmis_sermaye_tl": 607200000.0,
+      "hisse_fiyati_tl": 530.00
+    },
+    "SISE": {
+      "unvan": "Türkiye Şişe ve Cam Fabrikaları A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Cam ve Kimya Sanayi",
+      "yillik_ciro_tl": 215000000000.0,
+      "ozkaynak_tl": 168000000000.0,
+      "odenmis_sermaye_tl": 3063214056.0,
+      "hisse_fiyati_tl": 46.80
+    },
+    "EREGL": {
+      "unvan": "Ereğli Demir ve Çelik Fabrikaları T.A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Ana Metal Sanayi",
+      "yillik_ciro_tl": 230000000000.0,
+      "ozkaynak_tl": 210000000000.0,
+      "odenmis_sermaye_tl": 7000000000.0,
+      "hisse_fiyati_tl": 26.40
+    },
+    "TCELL": {
+      "unvan": "Turkcell İletişim Hizmetleri A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Telekomünikasyon ve Teknoloji",
+      "yillik_ciro_tl": 165000000000.0,
+      "ozkaynak_tl": 148000000000.0,
+      "odenmis_sermaye_tl": 2200000000.0,
+      "hisse_fiyati_tl": 98.20
+    },
+    "GARAN": {
+      "unvan": "Türkiye Garanti Bankası A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Bankacılık ve Finans",
+      "yillik_ciro_tl": 380000000000.0,
+      "ozkaynak_tl": 310000000000.0,
+      "odenmis_sermaye_tl": 4200000000.0,
+      "hisse_fiyati_tl": 122.50
+    },
+    "PGSUS": {
+      "unvan": "Pegasus Hava Taşımacılığı A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Ulaştırma ve Havacılık",
+      "yillik_ciro_tl": 125000000000.0,
+      "ozkaynak_tl": 72000000000.0,
+      "odenmis_sermaye_tl": 500000000.0,
+      "hisse_fiyati_tl": 238.00
+    },
+    "ASTOR": {
+      "unvan": "Astor Enerji A.Ş.",
+      "endeks": "BIST 30",
+      "sektor": "Enerji Ekipmanları ve Trafo",
+      "yillik_ciro_tl": 34500000000.0,
+      "ozkaynak_tl": 24800000000.0,
+      "odenmis_sermaye_tl": 998000000.0,
+      "hisse_fiyati_tl": 94.50
+    },
+    "OTKAR": {
+      "unvan": "Otokar Otomotiv ve Savunma Sanayi A.Ş.",
+      "endeks": "BIST 100",
+      "sektor": "Otomotiv ve Savunma",
+      "yillik_ciro_tl": 42000000000.0,
+      "ozkaynak_tl": 14500000000.0,
+      "odenmis_sermaye_tl": 120000000.0,
+      "hisse_fiyati_tl": 465.00
+    },
+    "MIATK": {
+      "unvan": "MİA Teknoloji A.Ş.",
+      "endeks": "BIST 100",
+      "sektor": "Bilişim ve Yazılım Teknolojileri",
+      "yillik_ciro_tl": 4850000000.0,
+      "ozkaynak_tl": 3900000000.0,
+      "odenmis_sermaye_tl": 494000000.0,
+      "hisse_fiyati_tl": 52.40
+    },
+    "YEOTK": {
+      "unvan": "YEO Teknoloji Enerji ve Endüstri A.Ş.",
+      "endeks": "BIST 100",
+      "sektor": "Yenilenebilir Enerji ve Otomasyon",
+      "yillik_ciro_tl": 9600000000.0,
+      "ozkaynak_tl": 4200000000.0,
+      "odenmis_sermaye_tl": 96000000.0,
+      "hisse_fiyati_tl": 188.00
+    },
+    "CWENE": {
+      "unvan": "CW Enerji Mühendislik Ticaret ve Sanayi A.Ş.",
+      "endeks": "BIST 100",
+      "sektor": "Güneş Enerjisi ve Panel Üretimi",
+      "yillik_ciro_tl": 14200000000.0,
+      "ozkaynak_tl": 9800000000.0,
+      "odenmis_sermaye_tl": 123750000.0,
+      "hisse_fiyati_tl": 214.00
+    },
+    "GESAN": {
+      "unvan": "Girişim Elektrik Sanayi Taahhüt ve Ticaret A.Ş.",
+      "endeks": "BIST 100",
+      "sektor": "Elektrik ve Enerji Taahhüt",
+      "yillik_ciro_tl": 16800000000.0,
+      "ozkaynak_tl": 11200000000.0,
+      "odenmis_sermaye_tl": 460000000.0,
+      "hisse_fiyati_tl": 48.90
+    },
+    "MAVI": {
+      "unvan": "Mavi Giyim Sanayi ve Ticaret A.Ş.",
+      "endeks": "BIST 100",
+      "sektor": "Perakende ve Hazır Giyim",
+      "yillik_ciro_tl": 38500000000.0,
+      "ozkaynak_tl": 16400000000.0,
+      "odenmis_sermaye_tl": 397256000.0,
+      "hisse_fiyati_tl": 89.50
+    },
+    "FORTE": {
+      "unvan": "Forte Bilgi İletişim Teknolojileri ve Savunma Sanayi A.Ş.",
+      "endeks": "BIST TÜM",
+      "sektor": "Savunma Yazılımları ve Sistem Entegrasyonu",
+      "yillik_ciro_tl": 1950000000.0,
+      "ozkaynak_tl": 1280000000.0,
+      "odenmis_sermaye_tl": 67000000.0,
+      "hisse_fiyati_tl": 64.20
+    },
+    "KBORU": {
+      "unvan": "Kuzey Boru A.Ş.",
+      "endeks": "BIST TÜM",
+      "sektor": "Altyapı ve Boru Sanayi",
+      "yillik_ciro_tl": 4100000000.0,
+      "ozkaynak_tl": 2650000000.0,
+      "odenmis_sermaye_tl": 100000000.0,
+      "hisse_fiyati_tl": 78.00
+    },
+    "ONRYT": {
+      "unvan": "Onur Yüksek Teknoloji A.Ş.",
+      "endeks": "BIST TÜM",
+      "sektor": "Havacılık Haberleşme ve Savunma Teknolojileri",
+      "yillik_ciro_tl": 1620000000.0,
+      "ozkaynak_tl": 1150000000.0,
+      "odenmis_sermaye_tl": 62830000.0,
+      "hisse_fiyati_tl": 84.75
+    },
+    "ALVES": {
+      "unvan": "Alves Kablo Sanayi ve Ticaret A.Ş.",
+      "endeks": "BIST TÜM",
+      "sektor": "Enerji ve İletişim Kabloları",
+      "yillik_ciro_tl": 5400000000.0,
+      "ozkaynak_tl": 2900000000.0,
+      "odenmis_sermaye_tl": 160000000.0,
+      "hisse_fiyati_tl": 39.60
+    }
+  }
+}
