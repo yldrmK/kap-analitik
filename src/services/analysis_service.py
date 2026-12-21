@@ -170,8 +170,17 @@ class DisclosureAnalysisService:
             ValueError: Soru güvenlik veya SPK yatırım tavsiyesi kurallarını ihlal ederse.
         """
         baslangic = time.perf_counter()
-        adim_tavani = max_adim if max_adim is not None else self.settings.max_agent_steps
-        bütce_tavani = max_usd if max_usd is not None else self.settings.max_cost_usd_per_request
+        # İstemci yalnızca bütçeyi daraltabilir, sunucu üst sınırını aşamaz
+        adim_tavani = (
+            min(max(0, int(max_adim)), self.settings.max_agent_steps)
+            if max_adim is not None
+            else self.settings.max_agent_steps
+        )
+        bütce_tavani = (
+            min(max(0.0, float(max_usd)), self.settings.max_cost_usd_per_request)
+            if max_usd is not None
+            else self.settings.max_cost_usd_per_request
+        )
 
         trace = self.tracer.yeni_trace_baslat("arsiv_sorgusu", self.llm.model_adi, soru)
 

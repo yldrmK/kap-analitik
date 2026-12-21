@@ -17,6 +17,15 @@ const ISLEM_TIPI_ETIKETLERI = {
   insan_onayi: 'Analist Onayı'
 };
 
+function escapeHtml(metin) {
+  return String(metin ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function sayiFormatla(deger, kesir = 0) {
   return Number(deger || 0).toLocaleString('tr-TR', {
     minimumFractionDigits: kesir,
@@ -43,31 +52,6 @@ function saatiGuncelle() {
   el.textContent = simdi.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 }
 
-async function tarayicidanCanliKurYedegiCek() {
-  try {
-    const res = await fetch('https://open.er-api.com/v6/latest/TRY');
-    const data = await res.json();
-    if (data && data.rates && data.rates.USD && data.rates.EUR) {
-      const kurlar = {
-        USD: Number((1 / data.rates.USD).toFixed(4)),
-        EUR: Number((1 / data.rates.EUR).toFixed(4)),
-        GBP: Number((1 / (data.rates.GBP || 0.022)).toFixed(4)),
-        TRY: 1.0,
-        TL: 1.0
-      };
-      await fetch('/api/v1/kurlar-guncelle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kurlar, kaynak: 'Canlı Döviz Servisi' })
-      });
-      return kurlar;
-    }
-  } catch (_) {
-    // Çevrimdışı modda yerel referans kuru korunur
-  }
-  return null;
-}
-
 function kurlariEkranaYaz(kurlar) {
   if (!kurlar) return;
   if (kurlar.USD) document.getElementById('fx-usd').textContent = sayiFormatla(kurlar.USD, 2) + ' ₺';
@@ -77,8 +61,7 @@ function kurlariEkranaYaz(kurlar) {
 async function baslangicVerileriniYukle() {
   saatiGuncelle();
   setInterval(saatiGuncelle, 15000);
-  // 30 saniyede bir sessizce resmi kap.org.tr canlı akışını ve kurları tazele
-  setInterval(() => canliPiyasaSenkronizeEt(true), 30000);
+  setInterval(() => canliPiyasaSenkronizeEt(true), 60000);
 
   try {
     const res = await fetch('/api/v1/bildirimler');
@@ -87,7 +70,6 @@ async function baslangicVerileriniYukle() {
     tumBildirimler = veri.bildirimler || [];
     bildirimleriFiltrele(true);
 
-    // Eğer sunucu açılışında canlı KAP henüz çekilmediyse arka planda tamamla ve en günceli göster
     const canliVarMi = tumBildirimler.some(b => Boolean(b.kap_index));
     if (!canliVarMi) {
       await canliPiyasaSenkronizeEt(true);
@@ -105,11 +87,7 @@ async function canliPiyasaSenkronizeEt(sessiz = false) {
     btn.disabled = true;
   }
   try {
-    const syncRes = await fetch('/api/v1/piyasa-guncelle', { method: 'POST' });
-    const syncVeri = await syncRes.json();
-    if (!syncVeri.kur_guncellendi) {
-      await tarayicidanCanliKurYedegiCek();
-    }
+    await fetch('/api/v1/piyasa-guncelle', { method: 'POST' });
 
     const res = await fetch('/api/v1/bildirimler');
     const veri = await res.json();
@@ -167,15 +145,16 @@ function listeyiCiz(liste) {
 
   kapsayici.innerHTML = liste.map(b => {
     const seciliSinif = b.bildirim_no === seciliBildirimNo ? 'selected' : '';
-    const saatMetni = b.saat ? ` · ${b.saat}` : '';
+    const saatMetni = b.saat ? ` · ${escapeHtml(b.saat)}` : '';
+    const guvenliNo = escapeHtml(b.bildirim_no);
     return `
-      <div class="disclosure-item ${seciliSinif}" onclick="bildirimSec('${b.bildirim_no}')">
+      <div class="disclosure-item ${seciliSinif}" data-no="${guvenliNo}" onclick="bildirimSec(this.dataset.no)">
         <div class="item-top">
-          <span class="ticker-tag">${b.hisse_kodu}</span>
-          <span class="item-date">${b.tarih}${saatMetni}</span>
+          <span class="ticker-tag">${escapeHtml(b.hisse_kodu)}</span>
+          <span class="item-date">${escapeHtml(b.tarih)}${saatMetni}</span>
         </div>
-        <div class="item-title">${b.baslik}</div>
-        <div class="item-sub">${b.bildirim_turu}</div>
+        <div class="item-title">${escapeHtml(b.baslik)}</div>
+        <div class="item-sub">${escapeHtml(b.bildirim_turu)}</div>
       </div>
     `;
   }).join('');
@@ -370,7 +349,7 @@ async function arsivSorgula() {
     document.getElementById('rag-answer-text').textContent = veri.cevap;
 
     if (veri.arac_cagrilari && veri.arac_cagrilari.length > 0) {
-      aracKutusu.innerHTML = veri.arac_cagrilari.map(a => `<div>• ${a.sonuc_ozeti}</div>`).join('');
+      aracKutusu.innerHTML = veri.arac_cagrilari.map(a => `<div>• ${escapeHtml(a.sonuc_ozeti)}</div>`).join('');
       aracKutusu.classList.remove('hidden');
     } else {
       aracKutusu.classList.add('hidden');
@@ -381,10 +360,10 @@ async function arsivSorgula() {
       kaynakListe.innerHTML = veri.kaynaklar.map(k => `
         <div class="source-item">
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span><strong class="ticker-tag">${k.hisse_kodu}</strong> <strong style="margin-left: 6px;">${k.bildirim_no}</strong></span>
-            <span style="font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted);">${k.tarih}</span>
+            <span><strong class="ticker-tag">${escapeHtml(k.hisse_kodu)}</strong> <strong style="margin-left: 6px;">${escapeHtml(k.bildirim_no)}</strong></span>
+            <span style="font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted);">${escapeHtml(k.tarih)}</span>
           </div>
-          <div style="color: var(--text-secondary);">${k.alinti}</div>
+          <div style="color: var(--text-secondary);">${escapeHtml(k.alinti)}</div>
         </div>
       `).join('');
       kaynakSarici.classList.remove('hidden');
@@ -423,13 +402,13 @@ async function izleriYukle() {
       const zaman = (iz.zaman_damgasi || '').replace('T', ' ').slice(0, 16);
       return `
         <tr>
-          <td style="font-family: var(--font-mono);">${iz.trace_id}</td>
-          <td style="font-family: var(--font-mono); color: var(--text-muted);">${zaman}</td>
-          <td>${islemAdi}</td>
-          <td>${iz.girdi_ozeti || '-'}</td>
-          <td style="font-family: var(--font-mono);">${iz.toplam_sure_ms} ms</td>
+          <td style="font-family: var(--font-mono);">${escapeHtml(iz.trace_id)}</td>
+          <td style="font-family: var(--font-mono); color: var(--text-muted);">${escapeHtml(zaman)}</td>
+          <td>${escapeHtml(islemAdi)}</td>
+          <td>${escapeHtml(iz.girdi_ozeti || '-')}</td>
+          <td style="font-family: var(--font-mono);">${escapeHtml(iz.toplam_sure_ms)} ms</td>
           <td style="font-family: var(--font-mono);">$${Number(iz.maliyet_usd || 0).toFixed(6)}</td>
-          <td><span class="badge ${rozet}">${iz.durum}</span></td>
+          <td><span class="badge ${rozet}">${escapeHtml(iz.durum)}</span></td>
         </tr>
       `;
     }).join('');

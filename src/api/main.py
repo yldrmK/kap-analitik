@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
@@ -34,11 +34,30 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "https://kap.yildirimkaan.com",
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+    ],
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type"],
 )
+
+
+@app.middleware("http")
+async def guvenlik_basliklari_ekle(request: Request, call_next):
+    """Tüm yanıtlara temel HTTP güvenlik başlıklarını ekler."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'"
+    )
+    return response
 
 
 class BildirimAnalizIstegi(BaseModel):
@@ -139,15 +158,6 @@ def canli_piyasa_verilerini_guncelle(
     sonuc = servis.repo.canli_piyasa_senkronize_et()
     servis.retrieval.indeksi_yenile()
     return sonuc
-
-
-@app.post("/api/v1/kurlar-guncelle", tags=["Veri"])
-def istemciden_kurlari_guncelle(
-    istek: KurGuncellemeIstegi,
-    servis: DisclosureAnalysisService = Depends(get_analysis_service),
-) -> dict[str, Any]:
-    """İstemci tarafından doğrulanmış canlı döviz kurlarını sunucu deposuna senkronize eder."""
-    return servis.repo.disaridan_kurlari_guncelle(kurlar=istek.kurlar, kaynak=istek.kaynak)
 
 
 @app.post("/api/v1/analiz", response_model=DisclosureAnalysisResponse, tags=["Analiz"])

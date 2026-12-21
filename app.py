@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import json
 import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
+import time
+from collections import defaultdict, deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -37,20 +40,69 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
     css_dosyasi = statik_dizin / "styles.css"
     js_dosyasi = statik_dizin / "app.js"
 
+    MAX_BODY_BYTES = 32_768
+    SYNC_COOLDOWN_SN = 30.0
+    rate_lock = threading.Lock()
+    ip_istekleri: dict[str, deque[float]] = defaultdict(deque)
+    son_senkron_zamani = [0.0]
+
     try:
         servis.repo.canli_piyasa_senkronize_et()
         servis.retrieval.indeksi_yenile()
+        son_senkron_zamani[0] = time.monotonic()
     except Exception:
         pass
 
     class TerminalHandler(BaseHTTPRequestHandler):
+        def version_string(self) -> str:
+            return "KAP-Analitik"
+
+        def _guvenlik_basliklari_ekle(self) -> None:
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'",
+            )
+
+        def _istemci_ip(self) -> str:
+            cf_ip = (self.headers.get("CF-Connecting-IP") or "").strip()
+            if cf_ip:
+                return cf_ip
+            return self.client_address[0] if self.client_address else "unknown"
+
+        def _rate_limit_asildi_mi(self, pencere_sn: float = 60.0, limit: int = 45) -> bool:
+            simdi = time.monotonic()
+            ip = self._istemci_ip()
+            with rate_lock:
+                kuyruk = ip_istekleri[ip]
+                while kuyruk and (simdi - kuyruk[0]) > pencere_sn:
+                    kuyruk.popleft()
+                if len(kuyruk) >= limit:
+                    return True
+                kuyruk.append(simdi)
+            return False
+
         def _json_gonder(self, kod: int, veri: object) -> None:
             govde = json.dumps(veri, ensure_ascii=False).encode("utf-8")
             self.send_response(kod)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(govde)))
+            self._guvenlik_basliklari_ekle()
             self.end_headers()
             self.wfile.write(govde)
+
+        def _statik_gonder(self, dosya: Path, mime: str) -> None:
+            icerik = dosya.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(icerik)))
+            self._guvenlik_basliklari_ekle()
+            self.end_headers()
+            self.wfile.write(icerik)
 
         def do_GET(self) -> None:  # noqa: N802
             ayristir = urlparse(self.path)
@@ -58,30 +110,15 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
             sorgu = parse_qs(ayristir.query)
 
             if yol in ("/", "/index.html"):
-                icerik = index_dosyasi.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(icerik)))
-                self.end_headers()
-                self.wfile.write(icerik)
+                self._statik_gonder(index_dosyasi, "text/html; charset=utf-8")
                 return
 
             if yol == "/static/styles.css" and css_dosyasi.exists():
-                icerik = css_dosyasi.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/css; charset=utf-8")
-                self.send_header("Content-Length", str(len(icerik)))
-                self.end_headers()
-                self.wfile.write(icerik)
+                self._statik_gonder(css_dosyasi, "text/css; charset=utf-8")
                 return
 
             if yol == "/static/app.js" and js_dosyasi.exists():
-                icerik = js_dosyasi.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/javascript; charset=utf-8")
-                self.send_header("Content-Length", str(len(icerik)))
-                self.end_headers()
-                self.wfile.write(icerik)
+                self._statik_gonder(js_dosyasi, "application/javascript; charset=utf-8")
                 return
 
             if yol == "/saglik":
@@ -90,13 +127,13 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
                     {
                         "durum": "ok",
                         "servis": "kap-analitik",
-                        "aktif_model": servis.llm.model_adi,
-                        "canli_api_bagli": servis.settings.canli_api_hazir_mi(),
                         "derlem_bildirim_sayisi": len(servis.repo.tum_bildirimleri_getir()),
-                        "max_ajan_adimi": servis.settings.max_agent_steps,
-                        "max_istek_maliyeti_usd": servis.settings.max_cost_usd_per_request,
                     },
                 )
+                return
+
+            if self._rate_limit_asildi_mi(pencere_sn=60.0, limit=60):
+                self._json_gonder(429, {"detail": "Çok fazla istek gönderildi. Lütfen kısa süre sonra tekrar deneyin."})
                 return
 
             if yol == "/api/v1/bildirimler":
@@ -121,7 +158,7 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
                 return
 
             if yol == "/api/v1/bildirim-detay":
-                no = sorgu.get("no", [""])[0]
+                no = sorgu.get("no", [""])[0][:40]
                 kayit = servis.repo.bildirim_detayini_zenginlestir(no)
                 if not kayit:
                     self._json_gonder(404, {"detail": "Bildirim bulunamadı."})
@@ -130,7 +167,10 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
                 return
 
             if yol == "/api/v1/izler":
-                limit = int(sorgu.get("limit", ["20"])[0])
+                try:
+                    limit = min(50, max(1, int(sorgu.get("limit", ["20"])[0])))
+                except ValueError:
+                    limit = 20
                 izler = servis.tracer.son_izleri_getir(limit=limit)
                 self._json_gonder(200, {"toplam": len(izler), "izler": izler})
                 return
@@ -138,36 +178,70 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
             self._json_gonder(404, {"detail": "Uç nokta bulunamadı."})
 
         def do_POST(self) -> None:  # noqa: N802
-            uzunluk = int(self.headers.get("Content-Length", "0"))
-            ham_govde = self.rfile.read(uzunluk).decode("utf-8") if uzunluk > 0 else "{}"
-            veri = json.loads(ham_govde)
+            if self._rate_limit_asildi_mi(pencere_sn=60.0, limit=25):
+                self._json_gonder(429, {"detail": "İstek sınırı aşıldı. Lütfen bir dakika sonra tekrar deneyin."})
+                return
 
-            if self.path == "/api/v1/piyasa-guncelle":
+            try:
+                uzunluk = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._json_gonder(400, {"detail": "Geçersiz Content-Length başlığı."})
+                return
+
+            if uzunluk < 0 or uzunluk > MAX_BODY_BYTES:
+                self._json_gonder(413, {"detail": "İstek boyutu izin verilen sınırı (32 KB) aşıyor."})
+                return
+
+            try:
+                ham_govde = self.rfile.read(uzunluk).decode("utf-8") if uzunluk > 0 else "{}"
+                veri = json.loads(ham_govde)
+                if not isinstance(veri, dict):
+                    raise ValueError("JSON nesnesi bekleniyor.")
+            except Exception:
+                self._json_gonder(400, {"detail": "Geçersiz JSON gövdesi."})
+                return
+
+            yol = urlparse(self.path).path
+
+            if yol == "/api/v1/piyasa-guncelle":
+                simdi = time.monotonic()
+                if (simdi - son_senkron_zamani[0]) < SYNC_COOLDOWN_SN:
+                    self._json_gonder(
+                        200,
+                        {
+                            "kur_guncellendi": True,
+                            "kur_kaynagi": servis.repo.kur_kaynagi,
+                            "son_guncelleme": servis.repo.son_senkronizasyon,
+                            "kurlar": {
+                                "USD": servis.repo.doviz_kuru_getir("USD"),
+                                "EUR": servis.repo.doviz_kuru_getir("EUR"),
+                                "GBP": servis.repo.doviz_kuru_getir("GBP"),
+                            },
+                            "eklenen_canli_bildirim": 0,
+                            "toplam_bildirim": len(servis.repo.tum_bildirimleri_getir()),
+                        },
+                    )
+                    return
+                son_senkron_zamani[0] = simdi
                 sonuc = servis.repo.canli_piyasa_senkronize_et()
                 servis.retrieval.indeksi_yenile()
                 self._json_gonder(200, sonuc)
                 return
 
-            if self.path == "/api/v1/kurlar-guncelle":
-                sonuc = servis.repo.disaridan_kurlari_guncelle(
-                    kurlar=veri.get("kurlar", {}),
-                    kaynak=str(veri.get("kaynak", "Uluslararası Döviz Piyasası Canlı Kur")),
-                )
-                self._json_gonder(200, sonuc)
-                return
-
-            if self.path == "/api/v1/analiz":
+            if yol == "/api/v1/analiz":
                 try:
                     yanit = servis.bildirim_analiz_et(
                         metin=str(veri.get("metin", "")),
-                        kaynak_bildirim_no=str(veri.get("kaynak_bildirim_no", "KULLANICI-METNI")),
+                        kaynak_bildirim_no=str(veri.get("kaynak_bildirim_no", "KULLANICI-METNI"))[:40],
                     )
                     self._json_gonder(200, yanit.model_dump())
                 except ValueError as err:
                     self._json_gonder(400, {"detail": str(err)})
+                except Exception:
+                    self._json_gonder(500, {"detail": "Analiz sırasında beklenmeyen bir hata oluştu."})
                 return
 
-            if self.path == "/api/v1/sorgu":
+            if yol == "/api/v1/sorgu":
                 try:
                     sonuc = servis.arsiv_sorgula(
                         soru=str(veri.get("soru", "")),
@@ -179,21 +253,27 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
                     self._json_gonder(200, sonuc.model_dump())
                 except ValueError as err:
                     self._json_gonder(400, {"detail": str(err)})
+                except Exception:
+                    self._json_gonder(500, {"detail": "Sorgulama sırasında beklenmeyen bir hata oluştu."})
                 return
 
-            if self.path == "/api/v1/onay":
-                istek = AnalystApprovalRequest(
-                    trace_id=str(veri.get("trace_id", "tr-0000")),
-                    hisse_kodu=str(veri.get("hisse_kodu", "BIST")),
-                    onaylandi_mi=bool(veri.get("onaylandi_mi", True)),
-                )
-                self._json_gonder(200, servis.analist_onayi_kaydet(istek))
+            if yol == "/api/v1/onay":
+                try:
+                    istek = AnalystApprovalRequest(
+                        trace_id=str(veri.get("trace_id", "tr-0000"))[:32],
+                        hisse_kodu=str(veri.get("hisse_kodu", "BIST"))[:5],
+                        onaylandi_mi=bool(veri.get("onaylandi_mi", True)),
+                    )
+                    self._json_gonder(200, servis.analist_onayi_kaydet(istek))
+                except Exception:
+                    self._json_gonder(400, {"detail": "Geçersiz onay isteği."})
                 return
 
             self._json_gonder(404, {"detail": "Uç nokta bulunamadı."})
 
-    sunucu = HTTPServer((host, port), TerminalHandler)
-    print(f"KAP Analitik Kurumsal Web Terminali aktif: http://{host}:{port}")
+    sunucu = ThreadingHTTPServer((host, port), TerminalHandler)
+    sunucu.daemon_threads = True
+    print(f"KAP Analitik Web Terminali aktif: http://{host}:{port}")
     sunucu.serve_forever()
 
 
