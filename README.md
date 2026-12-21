@@ -2,7 +2,7 @@
 
 > Bireysel yatırımcılar ve finansal araştırma analistleri için Borsa İstanbul (BIST) ortaklıklarının karmaşık KAP (Kamuyu Aydınlatma Platformu) bildirimlerinden **Pydantic doğrulamalı finansal özet çıkaran**, geçmiş bildirim arşivi üzerinde **kaynak atıflı hibrit arama (RAG)** yapan ve sözleşme tutarlarının yıllık ciroya oranını **deterministik araçlarla (Tools / MCP) hesaplayan** kurumsal bir finansal analiz platformu.
 
-**Canlı Demo (Bulut):** https://kap-analitik.streamlit.app · **Alternatif / Home Server:** `http://localhost:8000` · **Demo Video (2 dk):** [YouTube Unlisted Bağlantısı Eklenecek] · **Durum:** Pilot / Üretime Hazır (`v1.0.0`)
+**Canlı Demo:** https://kap.yildirimkaan.com · **Sağlık Kontrolü:** https://kap.yildirimkaan.com/saglik · **Demo Video (2 dk):** [YouTube Unlisted Bağlantısı Eklenecek] · **Durum:** Yayında (`v1.0.0`)
 
 ---
 

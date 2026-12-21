@@ -10,7 +10,7 @@
 ## Proje
 - **Ad:** KAP Analitik — Borsa İstanbul Özel Durum ve Bilanço Etki Terminali
 - **Tek cümle:** Bireysel yatırımcılar ve finans analistleri için Borsa İstanbul (BIST) şirketlerinin Türkçe KAP bildirimlerinden Pydantic doğrulamalı finansal özet çıkaran, geçmiş bildirimler üzerinde kaynak atıflı hibrit RAG araması yapan ve sözleşme tutarlarının şirket cirosuna oranını bütçeli araçlarla (Tools/MCP) hesaplayan bir yapay zeka uygulaması.
-- **Canlı demo URL:** https://kap-analitik.streamlit.app *(veya Docker / Home Server URL)*
+- **Canlı demo URL:** https://kap.yildirimkaan.com *(Home Server + Cloudflare Tunnel)*
 - **Demo video (≤2 dk):** [YouTube Unlisted / Google Drive Bağlantısı Eklenecek]
 - **Kullanım senaryosu özeti:** [`docs/kullanim_senaryosu.md`](docs/kullanim_senaryosu.md)
 - **Model kartı:** [`docs/model_karti.md`](docs/model_karti.md)
