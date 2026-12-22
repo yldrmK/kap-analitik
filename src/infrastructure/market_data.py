@@ -336,10 +336,15 @@ class LiveMarketDataService:
         return None
 
     @classmethod
-    def resmi_kap_bildirimlerini_cek(cls, limit: int = 80, timeout: float = 7.0) -> list[dict[str, Any]]:
+    def resmi_kap_bildirimlerini_cek(
+        cls,
+        limit: int = 200,
+        timeout: float = 8.0,
+        gun_sayisi: int = 7,
+    ) -> list[dict[str, Any]]:
         """Doğrudan `kap.org.tr` resmi canlı API'sinden bugünün ve son günlerin BIST bildirimlerini çeker."""
         bugun = date.today()
-        baslangic = bugun - timedelta(days=2)
+        baslangic = bugun - timedelta(days=max(1, gun_sayisi))
         payload = {
             "fromDate": baslangic.strftime("%d.%m.%Y"),
             "toDate": bugun.strftime("%d.%m.%Y"),
@@ -431,6 +436,7 @@ class LiveMarketDataService:
                     "finansal_etki": finansal_etki,
                     "metin": tam_metin,
                     "detay_cekildi": detay_tamam,
+                    "kaynak_tipi": "canli",
                 }
             )
             if len(sonuclar) >= limit:
@@ -439,10 +445,19 @@ class LiveMarketDataService:
         return sonuclar
 
     @classmethod
-    def canli_bist_bildirim_haberleri_cek(cls, limit: int = 80, timeout: float = 7.0) -> list[dict[str, Any]]:
+    def canli_bist_bildirim_haberleri_cek(
+        cls,
+        limit: int = 200,
+        timeout: float = 8.0,
+        gun_sayisi: int = 7,
+    ) -> list[dict[str, Any]]:
         """Önce doğrudan resmi `kap.org.tr` canlı API'sini çeker; erişilemezse RSS yedeğine düşer."""
         try:
-            resmi_liste = cls.resmi_kap_bildirimlerini_cek(limit=limit, timeout=timeout)
+            resmi_liste = cls.resmi_kap_bildirimlerini_cek(
+                limit=limit,
+                timeout=timeout,
+                gun_sayisi=gun_sayisi,
+            )
             if resmi_liste:
                 return resmi_liste
         except Exception:

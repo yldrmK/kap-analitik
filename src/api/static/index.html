@@ -64,6 +64,21 @@
             <button class="pill-btn" data-index="BIST 100" onclick="endeksSec(this)">BIST 100</button>
             <button class="pill-btn" data-index="BIST 30" onclick="endeksSec(this)">BIST 30</button>
           </div>
+          <div class="sub-filters">
+            <div class="scope-group">
+              <button class="sub-pill active" data-scope="canli" onclick="kapsamSec(this)">Son 7 Gün</button>
+              <button class="sub-pill" data-scope="bugun" onclick="kapsamSec(this)">Bugün</button>
+              <button class="sub-pill" data-scope="arsiv" onclick="kapsamSec(this)">Arşiv</button>
+            </div>
+            <div class="toggle-group">
+              <button class="sub-pill" id="btn-filter-important" onclick="onemliFiltreDegistir()" title="Devre kesici ve rutin duyuruları gizle">Önemli</button>
+              <button class="sub-pill" id="btn-filter-favorites" onclick="favoriFiltreDegistir()" title="Sadece yıldızladığınız hisseleri göster">★ Takip</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="summary-strip" id="list-summary-strip">
+          <span>Canlı akış yükleniyor...</span>
         </div>
 
         <div class="disclosure-list" id="disclosure-list-container">

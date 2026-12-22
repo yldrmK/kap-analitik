@@ -53,6 +53,18 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
     except Exception:
         pass
 
+    def _arka_plan_senkron_dongusu() -> None:
+        while True:
+            time.sleep(300)
+            try:
+                servis.repo.canli_piyasa_senkronize_et()
+                servis.retrieval.indeksi_yenile()
+                son_senkron_zamani[0] = time.monotonic()
+            except Exception:
+                pass
+
+    threading.Thread(target=_arka_plan_senkron_dongusu, daemon=True, name="kap-auto-sync").start()
+
     class TerminalHandler(BaseHTTPRequestHandler):
         def version_string(self) -> str:
             return "KAP-Analitik"

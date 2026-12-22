@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ class KAPDisclosureRepository:
 
     def __init__(self, kap_dosya_yolu: Path, finans_dosya_yolu: Path) -> None:
         """Veri deposunu başlatır ve dosyaları belleğe yükler."""
+        self._kilit = threading.RLock()
         self.kap_dosya_yolu = kap_dosya_yolu
         self.finans_dosya_yolu = finans_dosya_yolu
         self._bildirimler: list[dict[str, Any]] = self._json_yukle(kap_dosya_yolu, varsayilan=[])
@@ -28,7 +30,7 @@ class KAPDisclosureRepository:
         self._saatleri_ata()
 
     def _saatleri_ata(self) -> None:
-        """Saat alanı olmayan yerel arşiv kayıtlarına varsayılan yayın saati atar."""
+        """Saat alanı olmayan yerel arşiv kayıtlarına varsayılan yayın saati ve arşiv etiketi atar."""
         ornek_saatler = [
             "18:42", "17:18", "16:05", "14:50", "13:22", "11:45",
             "10:30", "09:55", "18:15", "16:40", "15:12", "12:08",
@@ -36,6 +38,8 @@ class KAPDisclosureRepository:
         for idx, kayit in enumerate(self._bildirimler):
             if not kayit.get("saat"):
                 kayit["saat"] = ornek_saatler[idx % len(ornek_saatler)]
+            if not kayit.get("kaynak_tipi"):
+                kayit["kaynak_tipi"] = "canli" if kayit.get("kap_index") else "arsiv"
 
     @staticmethod
     def _json_yukle(yol: Path, varsayilan: Any) -> Any:
@@ -59,37 +63,43 @@ class KAPDisclosureRepository:
     def canli_piyasa_senkronize_et(self) -> dict[str, Any]:
         """TCMB canlı döviz kurlarını ve doğrudan `kap.org.tr` resmi canlı bildirimlerini çeker."""
         kur_yaniti = LiveMarketDataService.canli_kurlari_cek(timeout=4.5)
-        if kur_yaniti.get("basarili") and kur_yaniti.get("kurlar"):
-            self._finans_verisi["doviz_kurlari"] = kur_yaniti["kurlar"]
-            self._kur_kaynagi = str(kur_yaniti["kaynak"])
-            self._son_senkronizasyon = str(kur_yaniti["guncelleme_zamani"])
+        canli_bildirimler = LiveMarketDataService.canli_bist_bildirim_haberleri_cek(
+            limit=200,
+            timeout=8.0,
+            gun_sayisi=7,
+        )
 
-        canli_bildirimler = LiveMarketDataService.canli_bist_bildirim_haberleri_cek(limit=80, timeout=7.0)
-        mevcut_indeks = {str(b.get("bildirim_no")): b for b in self._bildirimler}
-        eklenen_sayisi = 0
+        with self._kilit:
+            if kur_yaniti.get("basarili") and kur_yaniti.get("kurlar"):
+                self._finans_verisi["doviz_kurlari"] = kur_yaniti["kurlar"]
+                self._kur_kaynagi = str(kur_yaniti["kaynak"])
+                self._son_senkronizasyon = str(kur_yaniti["guncelleme_zamani"])
 
-        for yeni in canli_bildirimler:
-            b_no = str(yeni["bildirim_no"])
-            if b_no not in mevcut_indeks:
-                self._bildirimler.append(yeni)
-                mevcut_indeks[b_no] = yeni
-                eklenen_sayisi += 1
+            mevcut_indeks = {str(b.get("bildirim_no")): b for b in self._bildirimler}
+            eklenen_sayisi = 0
 
-        # En yeni resmi KAP bildirimleri her zaman listenin en üstünde yer alsın
-        self._sirala()
+            for yeni in canli_bildirimler:
+                b_no = str(yeni["bildirim_no"])
+                if b_no not in mevcut_indeks:
+                    self._bildirimler.append(yeni)
+                    mevcut_indeks[b_no] = yeni
+                    eklenen_sayisi += 1
 
-        return {
-            "kur_guncellendi": bool(kur_yaniti.get("basarili")),
-            "kur_kaynagi": self._kur_kaynagi,
-            "son_guncelleme": self._son_senkronizasyon,
-            "kurlar": {
-                "USD": self.doviz_kuru_getir("USD"),
-                "EUR": self.doviz_kuru_getir("EUR"),
-                "GBP": self.doviz_kuru_getir("GBP"),
-            },
-            "eklenen_canli_bildirim": eklenen_sayisi,
-            "toplam_bildirim": len(self._bildirimler),
-        }
+            # En yeni resmi KAP bildirimleri her zaman listenin en üstünde yer alsın
+            self._sirala()
+
+            return {
+                "kur_guncellendi": bool(kur_yaniti.get("basarili")),
+                "kur_kaynagi": self._kur_kaynagi,
+                "son_guncelleme": self._son_senkronizasyon,
+                "kurlar": {
+                    "USD": self.doviz_kuru_getir("USD"),
+                    "EUR": self.doviz_kuru_getir("EUR"),
+                    "GBP": self.doviz_kuru_getir("GBP"),
+                },
+                "eklenen_canli_bildirim": eklenen_sayisi,
+                "toplam_bildirim": len(self._bildirimler),
+            }
 
     def bildirim_detayini_zenginlestir(self, bildirim_no: str) -> dict[str, Any] | None:
         """Resmi KAP bildirimi seçildiğinde tam Türkçe metnini `kap.org.tr`'den anlık çeker."""
@@ -138,8 +148,9 @@ class KAPDisclosureRepository:
 
     def tum_bildirimleri_getir(self) -> list[dict[str, Any]]:
         """Derlemdeki tüm KAP bildirimlerini en güncelden en eskiye sıralı döndürür."""
-        self._sirala()
-        return list(self._bildirimler)
+        with self._kilit:
+            self._sirala()
+            return list(self._bildirimler)
 
     def bildirim_bul(self, bildirim_no: str) -> dict[str, Any] | None:
         """Bildirim referans numarasına göre tek bir bildirim döndürür."""

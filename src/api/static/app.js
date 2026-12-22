@@ -3,6 +3,48 @@ let suzulenBildirimler = [];
 let sonAnalizYaniti = null;
 let seciliBildirimNo = null;
 let aktifEndeks = 'BIST TÜM';
+let aktifKapsam = 'canli';
+let sadeceOnemli = false;
+let sadeceFavoriler = false;
+
+const ONEMLI_TURLER = new Set([
+  'Yeni İş İlişkisi',
+  'Yatırım Kararı',
+  'Kar Payı Dağıtımı',
+  'Duran Varlık Alımı',
+  'Hukuki Süreç / İdari Ceza',
+  'Borçlanma Aracı İhracı',
+  'Faaliyet Raporu Özeti',
+  'Üretim ve Tesis Durumu'
+]);
+
+function favorileriYukle() {
+  try {
+    const ham = localStorage.getItem('kap_favori_hisseler');
+    const liste = ham ? JSON.parse(ham) : [];
+    return new Set(Array.isArray(liste) ? liste : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+let favoriHisseler = favorileriYukle();
+
+function favorileriKaydet() {
+  try {
+    localStorage.setItem('kap_favori_hisseler', JSON.stringify(Array.from(favoriHisseler)));
+  } catch (_) {
+    // Depolama kısıtlıysa sessizce geç
+  }
+}
+
+function bugunTarihISO() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const g = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${g}`;
+}
 
 const ORNEK_SORGULAR = [
   "Aselsan'ın yurt dışı ihracat sözleşmesi kaç dolardır ve yıllık cirosuna oranı nedir?",
@@ -118,10 +160,63 @@ function endeksSec(btnEl) {
   bildirimleriFiltrele(true);
 }
 
+function kapsamSec(btnEl) {
+  document.querySelectorAll('[data-scope]').forEach(b => b.classList.remove('active'));
+  btnEl.classList.add('active');
+  aktifKapsam = btnEl.getAttribute('data-scope') || 'canli';
+  bildirimleriFiltrele(true);
+}
+
+function onemliFiltreDegistir() {
+  sadeceOnemli = !sadeceOnemli;
+  const btn = document.getElementById('btn-filter-important');
+  if (btn) btn.classList.toggle('active', sadeceOnemli);
+  bildirimleriFiltrele(false);
+}
+
+function favoriFiltreDegistir() {
+  sadeceFavoriler = !sadeceFavoriler;
+  const btn = document.getElementById('btn-filter-favorites');
+  if (btn) btn.classList.toggle('active', sadeceFavoriler);
+  bildirimleriFiltrele(false);
+}
+
+function favoriDegistir(hisseKodu) {
+  const kod = (hisseKodu || '').trim().toUpperCase();
+  if (!kod) return;
+  if (favoriHisseler.has(kod)) {
+    favoriHisseler.delete(kod);
+  } else {
+    favoriHisseler.add(kod);
+  }
+  favorileriKaydet();
+  bildirimleriFiltrele(false);
+}
+
 function bildirimleriFiltrele(ilkKaydiSec = false) {
   const arama = (document.getElementById('disclosure-search-input').value || '').trim().toLowerCase();
+  const canliMevcut = tumBildirimler.some(b => b.kaynak_tipi === 'canli' || Boolean(b.kap_index));
+  const bugun = bugunTarihISO();
+
   suzulenBildirimler = tumBildirimler.filter(b => {
+    const canliMi = b.kaynak_tipi === 'canli' || Boolean(b.kap_index);
+    if (aktifKapsam === 'canli' && canliMevcut && !canliMi) return false;
+    if (aktifKapsam === 'bugun' && b.tarih !== bugun) return false;
+    if (aktifKapsam === 'arsiv' && canliMi) return false;
+
     if (!endeksKapsaminaUygunMu(b.endeks, aktifEndeks)) return false;
+
+    if (sadeceOnemli) {
+      const baslikAlt = (b.baslik || '').toLowerCase();
+      if (!ONEMLI_TURLER.has(b.bildirim_turu) || baslikAlt.includes('devre kesici')) {
+        return false;
+      }
+    }
+
+    if (sadeceFavoriler && !favoriHisseler.has((b.hisse_kodu || '').toUpperCase())) {
+      return false;
+    }
+
     if (!arama) return true;
     const metin = `${b.hisse_kodu} ${b.sirket_adi} ${b.baslik} ${b.bildirim_turu}`.toLowerCase();
     return metin.includes(arama);
@@ -136,10 +231,28 @@ function bildirimleriFiltrele(ilkKaydiSec = false) {
 function listeyiCiz(liste) {
   const kapsayici = document.getElementById('disclosure-list-container');
   const sayac = document.getElementById('filtered-count-badge');
+  const ozetSerit = document.getElementById('list-summary-strip');
   if (sayac) sayac.textContent = `${liste.length} kayıt`;
 
+  if (ozetSerit) {
+    let olumlu = 0;
+    let olumsuz = 0;
+    liste.forEach(b => {
+      if (b.finansal_etki === 'Olumlu') olumlu += 1;
+      else if (b.finansal_etki === 'Olumsuz') olumsuz += 1;
+    });
+    const kapsamEtiket = aktifKapsam === 'bugun' ? 'Bugün' : (aktifKapsam === 'arsiv' ? 'Örnek Arşiv' : 'Son 7 Gün');
+    ozetSerit.innerHTML = `
+      <span>${kapsamEtiket}: <strong>${liste.length}</strong> bildirim</span>
+      <span><span class="summary-pos">${olumlu} Olumlu</span> · <span class="summary-neg">${olumsuz} Olumsuz</span></span>
+    `;
+  }
+
   if (liste.length === 0) {
-    kapsayici.innerHTML = '<div style="padding: 20px; color: var(--text-muted); font-size: 13px;">Aramanızla eşleşen bildirim bulunamadı.</div>';
+    const bosMesaj = sadeceFavoriler && favoriHisseler.size === 0
+      ? 'Takip listeniz boş. Bildirimlerin yanındaki yıldız (★) simgesine tıklayarak hisse ekleyebilirsiniz.'
+      : 'Seçili filtrelerle eşleşen bildirim bulunamadı.';
+    kapsayici.innerHTML = `<div style="padding: 20px; color: var(--text-muted); font-size: 13px;">${bosMesaj}</div>`;
     return;
   }
 
@@ -147,10 +260,15 @@ function listeyiCiz(liste) {
     const seciliSinif = b.bildirim_no === seciliBildirimNo ? 'selected' : '';
     const saatMetni = b.saat ? ` · ${escapeHtml(b.saat)}` : '';
     const guvenliNo = escapeHtml(b.bildirim_no);
+    const guvenliKod = escapeHtml(b.hisse_kodu);
+    const yildizli = favoriHisseler.has((b.hisse_kodu || '').toUpperCase());
     return `
       <div class="disclosure-item ${seciliSinif}" data-no="${guvenliNo}" onclick="bildirimSec(this.dataset.no)">
         <div class="item-top">
-          <span class="ticker-tag">${escapeHtml(b.hisse_kodu)}</span>
+          <div class="item-left">
+            <button type="button" class="star-btn ${yildizli ? 'starred' : ''}" data-ticker="${guvenliKod}" onclick="event.stopPropagation(); favoriDegistir(this.dataset.ticker)" title="Takip listesine ekle/çıkar">${yildizli ? '★' : '☆'}</button>
+            <span class="ticker-tag">${guvenliKod}</span>
+          </div>
           <span class="item-date">${escapeHtml(b.tarih)}${saatMetni}</span>
         </div>
         <div class="item-title">${escapeHtml(b.baslik)}</div>
