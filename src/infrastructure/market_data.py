@@ -285,6 +285,8 @@ class LiveMarketDataService:
             ingilizce_kaliplar = (
                 "our company", "the contract", "in accordance with", "it is expected",
                 "hereby", "respectfully announced", "this material event", "we kindly",
+                "following this transaction", "pursuant to", "with this transaction",
+                "share purchase", "detailed information regarding",
             )
             atla_kaliplar = (
                 "yukarıdaki açıklamalarımızın, sermaye piyasası kurulu",
@@ -330,7 +332,14 @@ class LiveMarketDataService:
                         break
 
             if paragraflar:
-                return " ".join(paragraflar)[:2500]
+                birlesik = " ".join(paragraflar)[:2500]
+                ing_kesim = re.search(
+                    r"\b(Following this transaction|In accordance with|Pursuant to|With this transaction|Material Event Disclosure)\b",
+                    birlesik,
+                )
+                if ing_kesim and ing_kesim.start() > 40:
+                    birlesik = birlesik[: ing_kesim.start()].strip()
+                return birlesik
         except Exception:
             return None
         return None

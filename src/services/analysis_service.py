@@ -6,7 +6,9 @@ ve denetim izi (`TraceLogger`) bileşenlerini SOLID prensiplerine uygun şekilde
 """
 from __future__ import annotations
 
+import hashlib
 import re
+import threading
 import time
 from typing import Any
 
@@ -47,6 +49,8 @@ class DisclosureAnalysisService:
         self.repo = repository
         self.tracer = tracer
         self._onaylanan_raporlar: dict[str, dict[str, Any]] = {}
+        self._onbellek_kilit = threading.Lock()
+        self._analiz_onbellegi: dict[str, DisclosureAnalysisResponse] = {}
 
     def bildirim_analiz_et(
         self,
@@ -83,6 +87,15 @@ class DisclosureAnalysisService:
             raise ValueError(denetim.kullanici_mesaji)
 
         self.tracer.adim_ekle(trace, "girdi_kontrolu", t0, durum="ok", uzunluk=len(denetim.temiz_metin))
+
+        # Aynı bildirim metni daha önce analiz edildiyse önbellekten sıfır ek tokenle döndür
+        onbellek_anahtari = (
+            f"{kaynak_bildirim_no}:{hashlib.sha256(denetim.temiz_metin.encode('utf-8')).hexdigest()[:16]}"
+        )
+        with self._onbellek_kilit:
+            onbellekteki = self._analiz_onbellegi.get(onbellek_anahtari)
+        if onbellekteki is not None:
+            return onbellekteki
 
         # 2. Adım: Tipli Pydantic çıkarımı ve doğrulayıcılar
         t1 = time.perf_counter()
@@ -132,7 +145,7 @@ class DisclosureAnalysisService:
         else:
             gerekce = "Standart yönetişim prosedürü gereği dışa aktarım öncesi analist doğrulaması gerekir."
 
-        return DisclosureAnalysisResponse(
+        yanit = DisclosureAnalysisResponse(
             kayit=kayit,
             finansal_oranlar=oranlar,
             insan_onayi_gerekli_mi=True,
@@ -145,6 +158,12 @@ class DisclosureAnalysisService:
             model=self.llm.model_adi,
             trace_id=trace.trace_id,
         )
+        with self._onbellek_kilit:
+            if len(self._analiz_onbellegi) >= 500:
+                ilk_anahtar = next(iter(self._analiz_onbellegi))
+                del self._analiz_onbellegi[ilk_anahtar]
+            self._analiz_onbellegi[onbellek_anahtari] = yanit
+        return yanit
 
     def arsiv_sorgula(
         self,

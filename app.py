@@ -43,7 +43,8 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
     MAX_BODY_BYTES = 32_768
     SYNC_COOLDOWN_SN = 30.0
     rate_lock = threading.Lock()
-    ip_istekleri: dict[str, deque[float]] = defaultdict(deque)
+    get_istekleri: dict[str, deque[float]] = defaultdict(deque)
+    post_istekleri: dict[str, deque[float]] = defaultdict(deque)
     son_senkron_zamani = [0.0]
 
     try:
@@ -86,11 +87,16 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
                 return cf_ip
             return self.client_address[0] if self.client_address else "unknown"
 
-        def _rate_limit_asildi_mi(self, pencere_sn: float = 60.0, limit: int = 45) -> bool:
+        def _rate_limit_asildi_mi(
+            self,
+            kovasi: dict[str, deque[float]],
+            pencere_sn: float = 60.0,
+            limit: int = 120,
+        ) -> bool:
             simdi = time.monotonic()
             ip = self._istemci_ip()
             with rate_lock:
-                kuyruk = ip_istekleri[ip]
+                kuyruk = kovasi[ip]
                 while kuyruk and (simdi - kuyruk[0]) > pencere_sn:
                     kuyruk.popleft()
                 if len(kuyruk) >= limit:
@@ -144,7 +150,7 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
                 )
                 return
 
-            if self._rate_limit_asildi_mi(pencere_sn=60.0, limit=60):
+            if self._rate_limit_asildi_mi(get_istekleri, pencere_sn=60.0, limit=180):
                 self._json_gonder(429, {"detail": "Çok fazla istek gönderildi. Lütfen kısa süre sonra tekrar deneyin."})
                 return
 
@@ -190,7 +196,7 @@ def yerlesik_http_sunucusu_calistir(host: str, port: int) -> None:
             self._json_gonder(404, {"detail": "Uç nokta bulunamadı."})
 
         def do_POST(self) -> None:  # noqa: N802
-            if self._rate_limit_asildi_mi(pencere_sn=60.0, limit=25):
+            if self._rate_limit_asildi_mi(post_istekleri, pencere_sn=60.0, limit=90):
                 self._json_gonder(429, {"detail": "İstek sınırı aşıldı. Lütfen bir dakika sonra tekrar deneyin."})
                 return
 

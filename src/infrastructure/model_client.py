@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import re
+import ssl
+import urllib.request
 from datetime import date
 from typing import Any
 
@@ -15,19 +17,23 @@ from src.core.config import AppSettings
 from src.domain.models import KAPDisclosureRecord, SourceCitation, ValidationError
 
 
-BILDIRIM_CIKARIM_SISTEM_PROMPTU = """Borsa İstanbul (BIST) Kamuyu Aydınlatma Platformu (KAP) bildirimlerini analiz eden bir finans uzmanısın.
-Verilen özel durum açıklaması metninden aşağıdaki JSON şemasına uyumlu veri çıkar:
+BILDIRIM_CIKARIM_SISTEM_PROMPTU = """Borsa İstanbul (BIST) Kamuyu Aydınlatma Platformu (KAP) bildirimlerini analiz eden deneyimli bir finans analistisin.
+Verilen özel durum açıklaması metninden aşağıdaki JSON şemasına uyumlu, eksiksiz ve doğru veri çıkar:
 
 Kurallar:
-1. Yalnızca geçerli bir JSON nesnesi döndür.
-2. "hisse_kodu": 3-5 büyük harfli BIST kodu (ör. ASELS, THYAO, TUPRS, FROTO). Metinde açık kod yoksa şirket adından eşleştir veya "BIST" yaz.
+1. Yalnızca geçerli bir JSON nesnesi döndür; başka açıklama ekleme.
+2. "hisse_kodu": 3-5 büyük harfli BIST kodu (ör. ASELS, THYAO, TUPRS, FROTO, ECILC). Metinde açık kod yoksa şirket adından eşleştir veya "BIST" yaz.
 3. "sirket_adi": Şirketin tam ticaret unvanı.
 4. "bildirim_turu": Şu değerlerden biri olmalıdır: ["Yeni İş İlişkisi", "Duran Varlık Alımı", "Kar Payı Dağıtımı", "Yatırım Kararı", "Borçlanma Aracı İhracı", "Faaliyet Raporu Özeti", "Üretim ve Tesis Durumu", "Hukuki Süreç / İdari Ceza", "Diğer Özel Durum"].
 5. "tarih": ISO 8601 formatında (YYYY-MM-DD). Bugünden ileri bir tarih yazma.
-6. "tutar": Sayısal tutar (ör. 45000000.0). Metinde parasal tutar yoksa 0.0 yaz.
+6. "tutar": İşlemin TOPLAM parasal büyüklüğü (sayı, ör. 4818412.0). ÇOK ÖNEMLİ:
+   - Pay alım/satım veya geri alım bildirimlerindeki birim hisse fiyatını veya fiyat aralığını (ör. "40,00-40,24 TL fiyat aralığından") ASLA toplam tutar olarak yazma!
+   - Eğer hem "nominal tutar" (lot/adet) hem de "fiyat aralığı / ortalama fiyat" verilmişse toplam işlem tutarını (nominal_adet * ortalama_fiyat) olarak hesapla ve yaz.
+   - Sözleşme/yatırım/kredi/ceza toplam bedeli açıkça verilmişse doğrudan o toplam tutarı yaz.
+   - Metinde parasal büyüklük yoksa 0.0 yaz.
 7. "para_birimi": ["TRY", "USD", "EUR", "GBP"] değerlerinden biri.
 8. "finansal_etki": ["Olumlu", "Nötr", "Olumsuz"] değerlerinden biri.
-9. "yonetici_ozeti": En fazla 3 cümlelik nesnel Türkçe özet. Yatırım tavsiyesi içeremez.
+9. "yonetici_ozeti": Yatırımcının bildirimi 5 saniyede anlamasını sağlayacak, 2-3 cümlelik akıcı ve nesnel Türkçe özet. Kim ne yaptı, toplam işlem büyüklüğü ve pay/ciro açısından önemi nedir açıkça belirt. Metnin sonundaki İngilizce çeviri kısımlarını dikkate alma. Yatırım tavsiyesi veya fiyat tahmini verme.
 10. "kaynak_bildirim_no": Varsa bildirim referans numarası.
 """
 
@@ -272,13 +278,65 @@ class OpenAICompatibleProvider:
         self.settings = settings
         self.yedek_kullan = yedek_kullan
         self._yedek = HeuristicFinancialProvider(model_ismi=settings.llm_model)
+        self._api_aktif = settings.canli_api_hazir_mi()
         self._istemci: Any = None
-        if settings.canli_api_hazir_mi() and OpenAI is not None:
+        if self._api_aktif and OpenAI is not None:
             self._istemci = OpenAI(
                 base_url=settings.llm_base_url,
                 api_key=settings.llm_api_key,
                 timeout=float(settings.request_timeout_seconds),
             )
+
+    def _chat_tamamla(
+        self,
+        mesajlar: list[dict[str, str]],
+        temperature: float = 0.0,
+    ) -> tuple[str, int, int]:
+        """OpenAI SDK veya yerleşik urllib ile OpenAI uyumlu chat completions çağrısı yapar."""
+        if self._istemci is not None:
+            yanit = self._istemci.chat.completions.create(
+                model=self.settings.llm_model,
+                messages=mesajlar,  # type: ignore[arg-type]
+                temperature=temperature,
+            )
+            kullanim = getattr(yanit, "usage", None)
+            g_tok = int(getattr(kullanim, "prompt_tokens", 180) or 180)
+            c_tok = int(getattr(kullanim, "completion_tokens", 95) or 95)
+            icerik = (yanit.choices[0].message.content or "").strip()
+            return icerik, g_tok, c_tok
+
+        uc_nokta = f"{self.settings.llm_base_url.rstrip('/')}/chat/completions"
+        govde = json.dumps(
+            {
+                "model": self.settings.llm_model,
+                "messages": mesajlar,
+                "temperature": temperature,
+            }
+        ).encode("utf-8")
+        istek = urllib.request.Request(
+            uc_nokta,
+            data=govde,
+            headers={
+                "Authorization": f"Bearer {self.settings.llm_api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            baglam = ssl.create_default_context()
+            with urllib.request.urlopen(istek, timeout=float(self.settings.request_timeout_seconds), context=baglam) as r:
+                veri = json.loads(r.read().decode("utf-8", "replace"))
+        except ssl.SSLError:
+            esnek = ssl._create_unverified_context()
+            with urllib.request.urlopen(istek, timeout=float(self.settings.request_timeout_seconds), context=esnek) as r:
+                veri = json.loads(r.read().decode("utf-8", "replace"))
+
+        kullanim = veri.get("usage") or {}
+        g_tok = int(kullanim.get("prompt_tokens", 180) or 180)
+        c_tok = int(kullanim.get("completion_tokens", 95) or 95)
+        secenekler = veri.get("choices") or []
+        icerik = str((secenekler[0].get("message") or {}).get("content", "")).strip() if secenekler else ""
+        return icerik, g_tok, c_tok
 
     @property
     def model_adi(self) -> str:
@@ -305,7 +363,7 @@ class OpenAICompatibleProvider:
         varsayilan_bildirim_no: str = "KULLANICI-METNI",
     ) -> tuple[KAPDisclosureRecord, int, int, int]:
         """KAP bildiriminden şemaya uygun doğrulanmış kayıt çıkarır."""
-        if self._istemci is None:
+        if not self._api_aktif:
             return self._yedek.tipli_bildirim_cikar(metin, varsayilan_bildirim_no)
 
         mesajlar: list[dict[str, str]] = [
@@ -326,17 +384,11 @@ class OpenAICompatibleProvider:
 
         for deneme in range(max_deneme):
             try:
-                yanit = self._istemci.chat.completions.create(
-                    model=self.settings.llm_model,
-                    messages=mesajlar,  # type: ignore[arg-type]
-                    temperature=0.0,
-                )
-                kullanim = getattr(yanit, "usage", None)
-                toplam_girdi += int(getattr(kullanim, "prompt_tokens", 180) or 180)
-                toplam_cikti += int(getattr(kullanim, "completion_tokens", 95) or 95)
+                icerik, g_tok, c_tok = self._chat_tamamla(mesajlar, temperature=0.0)
+                toplam_girdi += g_tok
+                toplam_cikti += c_tok
 
-                icerik = yanit.choices[0].message.content or "{}"
-                veri = self._json_ayikla(icerik)
+                veri = self._json_ayikla(icerik or "{}")
                 if not veri.get("kaynak_bildirim_no"):
                     veri["kaynak_bildirim_no"] = varsayilan_bildirim_no
 
@@ -370,7 +422,7 @@ class OpenAICompatibleProvider:
         arac_sonuclari: list[dict[str, Any]],
     ) -> tuple[str, int, int]:
         """Getirilen kaynaklar ve hesaplama sonuçlarıyla kaynak atıflı cevap üretir."""
-        if not kaynaklar or self._istemci is None:
+        if not kaynaklar or not self._api_aktif:
             return self._yedek.kaynakli_cevap_uret(soru, kaynaklar, arac_sonuclari)
 
         baglam_bloklari = [
@@ -389,18 +441,13 @@ class OpenAICompatibleProvider:
         )
 
         try:
-            yanit = self._istemci.chat.completions.create(
-                model=self.settings.llm_model,
-                messages=[
+            metin, g_tok, c_tok = self._chat_tamamla(
+                [
                     {"role": "system", "content": ARSIV_SORGU_SISTEM_PROMPTU},
                     {"role": "user", "content": kullanici_icerigi},
                 ],
                 temperature=0.1,
             )
-            kullanim = getattr(yanit, "usage", None)
-            g_tok = int(getattr(kullanim, "prompt_tokens", 240) or 240)
-            c_tok = int(getattr(kullanim, "completion_tokens", 110) or 110)
-            metin = (yanit.choices[0].message.content or "").strip()
             if not metin:
                 return self._yedek.kaynakli_cevap_uret(soru, kaynaklar, arac_sonuclari)
             return metin, g_tok, c_tok
