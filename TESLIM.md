@@ -19,7 +19,7 @@
 | Beceri | Kullanıldı mı | Kanıt (Dosya Yolu) | Sayı / Metrik |
 |---|---|---|---|
 | Tipli ve doğrulanmış çıktılar (H3) | Evet | `src/domain/models.py` (`KAPDisclosureRecord`) | **4 doğrulayıcı** (BIST kodu, ISO gelecek tarih engeli, negatif olmayan tutar, SPK/Injection kontrolü) |
-| Sağlayıcıdan bağımsız istemci + maliyet ölçümü (H4) | Evet | `src/infrastructure/model_client.py`, `maliyet_hesapla.py`, `.env.example` | **$0.000072 / istek** ($6.32 / ay, 2+ sağlayıcı: Gemini, OpenRouter, Ollama) |
+| Sağlayıcıdan bağımsız istemci + maliyet ölçümü (H4) | Evet | `src/infrastructure/model_client.py`, `maliyet_hesapla.py`, `.env.example` | **Canlı `gemini-3.5-flash-lite` API** ($0.000072 / istek, 2+ sağlayıcı: Gemini, OpenRouter, Ollama; ağsız testlerde yerel yedek) |
 | RAG + hibrit arama + değerlendirme (H5) | Evet | `src/infrastructure/retrieval.py` (`HybridRetrievalEngine`) | **15/15 (%100)** kaynak isabeti (`BM25 + Vektör RRF`) |
 | Teknik tasarım + test odaklı geliştirme (H6) | Evet | `docs/teknik_tasarim.md`, `tests/test_kap_analitik.py` | **16 ağsız test** (`pytest -q` yeşil) |
 | Araç çağıran ajan + bütçe / MCP (H7) | Evet | `src/services/financial_tools.py`, `src/services/analysis_service.py`, `mcp_sunucu.py` | **4 MCP aracı**, bütçe tavanı: `4 adım` ve `$0.01/istek` |
@@ -35,9 +35,11 @@
   1. İlk sürümde yalnızca sözcüksel BM25 kullanıldığında *"temettü verimi"* sorusu, bildirimde *"nakit kar payı"* yazdığı için eşleşmiyordu; Türkçe kök kırpma, finansal eş anlamlı vektörleri ve Reciprocal Rank Fusion (RRF) ekleyerek kaynak isabetini %73'ten %100'e çıkardık.
   2. Model bazı bildirimlerde tarihi `15.09.2026` olarak döndürdüğünde Pydantic ISO doğrulayıcısı hata verip gereksiz retry harcıyordu; doğrulayıcıya `GG.AA.YYYY -> YYYY-MM-DD` otomatik dönüştürücüsü ekledik.
   3. Türkçe ve İngilizce karışık (`developer message` + `gizli anahtar`) prompt sızıntısı denemesi ilk filtreden kaçabiliyordu; `InputSecurityGuard` desenleri genişletildi ve vaka `E30` olarak `evaller.json`'a eklendi.
+  4. Pay alım/satım bildirimlerindeki birim hisse fiyat aralığı (`40,00-40,24 TL`) erken kural tabanlı ayrıştırıcıda toplam işlem tutarı (`40 TL`) sanılıyordu; canlı `gemini-3.5-flash-lite` API bağlantısı, birim fiyat / nominal tutar ayrım kuralı ve bellek içi analiz önbelleği eklenerek gerçek toplam tutar (`~4,82 milyon TL`, `ECILC`) ve akıcı Türkçe özet doğrulandı.
 
 ## Maliyet
-- **İstek başına:** **$0.000072** (`gemini-3.5-flash-lite`, %45 önbellekli; ham: $0.000087) · **Aylık tahmin** (1.000 kullanıcı × 4 istek/gün × 22 iş günü = 88.000 istek/ay için): **$6.32 / ay** · **Kullanılan kaldıraçlar:** Sabit sistem promptu önbellekleme (%45 cache hit), hafif model seçimi (`gemini-3.5-flash-lite` / `deepseek-v4.1-flash`), deterministik hesaplamaları model yerine Python aracına yaptırarak çıktı token sayısını (`max ~135 token`) kısa tutma.
+- **Canlı Yapay Zeka Motoru:** `https://kap.yildirimkaan.com` üretim sunucusunda gerçek **Gemini API (`gemini-3.5-flash-lite`)** OpenAI-uyumlu HTTP ucu üzerinden aktif olarak çalışmaktadır (API anahtarı yalnızca sunucu `.env` dosyasında `chmod 600` ile tutulur, repoda bulunmaz). Yerel kural motoru (`HeuristicFinancialProvider`) yalnızca ağsız birim testleri ve CI ortamı için yedek olarak devrededir.
+- **İstek başına:** **$0.000072** (`gemini-3.5-flash-lite`, %45 önbellekli; ham: $0.000087) · **Aylık tahmin** (1.000 kullanıcı × 4 istek/gün × 22 iş günü = 88.000 istek/ay için): **$6.32 / ay** · **Kullanılan kaldıraçlar:** Sabit sistem promptu önbellekleme (%45 cache hit), tekrar tıklanan KAP bildirimleri için sunucu içi analiz önbelleği (sıfır ek token), hafif model seçimi (`gemini-3.5-flash-lite`), deterministik oran hesaplamalarını Python aracına yaptırarak çıktı token sayısını kısa tutma.
 
 ## Güvenlik ve Yönetişim
 - **EU AI Act risk sınıfı:** **Sınırlı Risk (Limited Risk — Madde 50 Şeffaflık Yükümlülüğü)**. Gerekçe: Sistem gerçek kişilere yönelik kredi/işe alım kararı vermez (Ek-III Yüksek Risk değildir); halka açık anonim ortaklıkların KAP açıklamalarını özetler. Omnibus sonrası takvime göre Madde 50 şeffaflık yükümlülüğü 2 Ağustos 2026'da yürürlüğe girmiştir.

@@ -90,7 +90,8 @@ Tarayıcı ──► Cloudflare ──► Tünel ──► app.py (127.0.0.1:800
 
 ## 4. Yapay Zekâ Bileşenleri
 
-- **Yapılandırılmış çıkarım:** Bildirimden şirket, BIST kodu, tutar, para birimi, tarih çıkarılır. `GBP/Sterlin`, `milyon/bin` gibi ifadeler normalleştirilir.
+- **Canlı Dil Modeli (Production LLM):** Canlı sunucuda (`https://kap.yildirimkaan.com`) gerçek **Gemini API (`gemini-3.5-flash-lite`)**, OpenAI-uyumlu HTTP ucu üzerinden çalışır. API anahtarı yalnızca sunucudaki `.env` dosyasında (`chmod 600`) saklanır, repoya kesinlikle girmez. Yerel kural motoru (`HeuristicFinancialProvider`) yalnızca ağsız birim testleri ve CI ortamı için yedek olarak bulunur.
+- **Yapılandırılmış çıkarım ve önbellek:** Bildirimden şirket, BIST kodu, toplam işlem tutarı, para birimi ve tarih çıkarılır. Pay alım/satım bildirimlerindeki birim fiyat aralığı (`40,00-40,24 TL`) ile toplam işlem tutarı (`nominal × ortalama fiyat`) birbirinden ayrılır. Tekrar açılan bildirimler bellek içi analiz önbelleğinden sıfır ek tokenla sunulur.
 - **Hibrit RAG:** Türkçe kök kırpma, finansal eş anlamlılar ve Reciprocal Rank Fusion. Top-1 isabet 15/15, sadakat 0,96.
 - **Araç kullanımı:** 4 araç (ciro oranı, özkaynak oranı, kur çevirimi, bildirim arama), MCP ile de erişilebilir.
 - **Sınırlar:** Sistem alım-satım önerisi üretmez; "alayım mı", "tavan yapar mı" türü sorular model çağrılmadan reddedilir.
