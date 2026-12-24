@@ -362,6 +362,12 @@ async function analizCalistir(ozelRefNo = null) {
     rozet.textContent = `${k.finansal_etki} Etki`;
     rozet.className = `badge ${etkiSinifi}`;
 
+    const modelEtiket = document.getElementById('res-model-badge');
+    if (modelEtiket && veri.model) {
+      modelEtiket.textContent = `${veri.model} ile analiz edildi`;
+      modelEtiket.classList.remove('hidden');
+    }
+
     document.getElementById('res-orig-amount').textContent = k.tutar > 0 ? `${sayiFormatla(k.tutar, 0)} ${k.para_birimi}` : 'Tutar Belirtilmedi';
     document.getElementById('res-try-amount').textContent = o.tl_karsiligi > 0 ? `${sayiFormatla(o.tl_karsiligi, 0)} TL` : '-';
     document.getElementById('res-rev-ratio').textContent = o.ciroya_oran_yuzde > 0 ? `%${sayiFormatla(o.ciroya_oran_yuzde, 2)}` : '%0,00';
@@ -465,6 +471,12 @@ async function arsivSorgula() {
     }
 
     document.getElementById('rag-answer-text').textContent = veri.cevap;
+
+    const ragModelEtiket = document.getElementById('rag-model-badge');
+    if (ragModelEtiket && veri.model) {
+      ragModelEtiket.textContent = `${veri.model} ile yanıtlandı`;
+      ragModelEtiket.classList.remove('hidden');
+    }
 
     if (veri.arac_cagrilari && veri.arac_cagrilari.length > 0) {
       aracKutusu.innerHTML = veri.arac_cagrilari.map(a => `<div>• ${escapeHtml(a.sonuc_ozeti)}</div>`).join('');
