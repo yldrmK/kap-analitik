@@ -334,7 +334,9 @@ class LiveMarketDataService:
             if paragraflar:
                 birlesik = " ".join(paragraflar)[:2500]
                 ing_kesim = re.search(
-                    r"\b(Following this transaction|In accordance with|Pursuant to|With this transaction|Material Event Disclosure)\b",
+                    r"\b(Please find|Following this transaction|In accordance with|Pursuant to|"
+                    r"With this transaction|Material Event Disclosure|Within the scope of|"
+                    r"Details regarding|The details of|Our Company|It is hereby|We kindly)\b",
                     birlesik,
                 )
                 if ing_kesim and ing_kesim.start() > 40:
