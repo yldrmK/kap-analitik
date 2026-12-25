@@ -5,7 +5,7 @@
 ## Takım
 | Ad Soyad | Üniversite / No | GitHub | Sorumluluk |
 |---|---|---|---|
-| Kaan Yıldırım | Atatürk Üniversitesi / 240707092 | `@kaanyildirim` | Bireysel Proje (Ürün, SOLID Mimari, Hibrit RAG, Finansal Araçlar/MCP, 32 Eval & Red Team, Maliyet/ROI, Kurumsal Arayüz ve Dokümantasyon) |
+| Kaan Yıldırım | Atatürk Üniversitesi / 240707092 | `@yldrmK` | Bireysel Proje (Ürün, SOLID Mimari, Hibrit RAG, Finansal Araçlar/MCP, 32 Eval & Red Team, Maliyet/ROI, Kurumsal Arayüz ve Dokümantasyon) |
 
 ## Proje
 - **Ad:** KAP Analitik — Borsa İstanbul Özel Durum ve Bilanço Etki Terminali
